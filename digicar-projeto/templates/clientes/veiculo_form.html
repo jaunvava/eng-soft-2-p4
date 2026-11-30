@@ -1,4 +1,4 @@
-{% extends 'base.html' %}
+{% extends base_template|default:'base.html' %}
 {% block title %}{{ titulo }}{% endblock %}
 {% block breadcrumb %}Veículos / {{ titulo }}{% endblock %}
 
@@ -54,7 +54,7 @@
     </div>
   </div>
   <div class="card-footer d-flex justify-content-end gap-2" style="background:#fff;padding:14px 24px;">
-    <a href="{% url 'clientes:veiculos' %}" class="btn-outline-custom">Cancelar</a>
+    <a href="{% url 'clientes:veiculos' %}" class="btn-outline-custom" data-modal-fechar>Cancelar</a>
     <button type="submit" class="btn-primary-custom"><i class="bi bi-check-lg me-1"></i> Salvar</button>
   </div>
 </form>

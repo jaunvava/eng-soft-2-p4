@@ -1,4 +1,4 @@
-{% extends 'base.html' %}
+{% extends base_template|default:'base.html' %}
 {% block title %}{{ titulo }}{% endblock %}
 {% block breadcrumb %}Fornecedores / {{ titulo }}{% endblock %}
 
@@ -120,7 +120,7 @@
 
     <!-- Ações -->
     <div class="col-12 d-flex gap-3 justify-content-end mb-4">
-      <a href="{% url 'fornecedores:lista' %}" class="btn-outline-custom">Cancelar</a>
+      <a href="{% url 'fornecedores:lista' %}" class="btn-outline-custom" data-modal-fechar>Cancelar</a>
       <button type="submit" class="btn-primary-custom">
         <i class="bi bi-check-lg me-1"></i> Salvar Fornecedor
       </button>

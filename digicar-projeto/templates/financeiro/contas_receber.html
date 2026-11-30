@@ -131,7 +131,7 @@
       </div>
       {% url 'financeiro:nova_conta_receber' as url_novo %}
       {% url 'financeiro:contas_receber' as url_limpar %}
-      {% include '_filtros_acoes.html' with total=contas.count rotulo_total="conta(s) encontrada(s)" url_limpar=url_limpar url_novo=url_novo texto_novo="Nova Conta" imprimir="imprimirTabela" exportar="exportarExcel" %}
+      {% include '_filtros_acoes.html' with total=contas.count rotulo_total="conta(s) encontrada(s)" url_limpar=url_limpar url_novo=url_novo texto_novo="Nova Conta" modal_tamanho="lg" imprimir="imprimirTabela" exportar="exportarExcel" %}
     </form>
   </div>
 </div>

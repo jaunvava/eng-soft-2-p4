@@ -1,0 +1,29 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="pt-BR" data-bs-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>{% block title %}DigiCAR{% endblock %} | {% if empresa %}{{ empresa.nome }}{% else %}DigiCAR{% endif %}</title>
+  <script>
+    if (window.top === window.self) {
+      var endereco = new URL(window.location.href);
+      endereco.searchParams.delete("modal");
+      window.location.replace(endereco.toString());
+    }
+  </script>
+  {% include '_assets_css.html' %}
+  {% block extra_css %}{% endblock %}
+</head>
+<body class="pagina-modal">
+  <main id="modal-pagina" class="page-content">
+    {% include '_mensagens.html' %}
+
+    {% block content %}{% endblock %}
+  </main>
+
+{% include '_assets_js.html' %}
+
+{% block extra_js %}{% endblock %}
+</body>
+</html>
