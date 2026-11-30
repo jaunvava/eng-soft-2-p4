@@ -1,7 +1,5 @@
 from abc import ABC, abstractmethod
-
 from django.utils import timezone
-
 from produtos.models import MovimentoEstoque
 
 
