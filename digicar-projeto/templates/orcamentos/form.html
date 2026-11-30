@@ -1,4 +1,4 @@
-{% extends 'base.html' %}
+{% extends base_template|default:'base.html' %}
 {% load l10n %}
 {% block title %}{{ titulo }}{% endblock %}
 {% block breadcrumb %}Orçamentos / {{ titulo }}{% endblock %}
@@ -69,7 +69,7 @@
     </div>
 
     <div class="col-12 d-flex gap-3 justify-content-end">
-      <a href="{% url 'orcamentos:lista' %}" class="btn-outline-custom">Cancelar</a>
+      <a href="{% url 'orcamentos:lista' %}" class="btn-outline-custom" data-modal-fechar>Cancelar</a>
       <button type="submit" class="btn-primary-custom"><i class="bi bi-check-lg me-1"></i> Criar Orçamento</button>
     </div>
   </div>
