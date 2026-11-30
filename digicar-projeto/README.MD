@@ -135,6 +135,8 @@ O app `storage` combina **Singleton**, **Adapter** e **Proxy**: `StorageManager.
 | **Factory Method** | `relatorios/operacionais.py` | Cada `RelatorioCreator` implementa `criar_relatorio()` e devolve o relatório operacional (clientes, veículos, estoque, OS). Substitui o `if/elif` por tipo na view. |
 | **Template Method** | `relatorios/exportadores.py` | `ExportadorRelatorio.exportar()` fixa as etapas (validar → cabeçalho → linhas → rodapé → resposta). `ExportadorCSV` e `ExportadorJSON` implementam só o que muda. Usado na exportação dos relatórios operacionais e de contas a receber. |
 | **Proxy** | `storage/proxy.py` (`CachedArquivoStorage`) | Fica na frente do `MongoStorageAdapter` com a mesma interface `ArquivoStorage`. Imagens já servidas vêm do cache em memória (LRU com limite em bytes), e a conexão com o MongoDB só é aberta quando o cache não resolve. O `ArquivoService` não mudou. |
+| **Command** | `ordens/comandos.py` (`BaixarPecaEstoque`, `AlterarStatusOS`) | `BaixarPecaEstoque` tira a peça do estoque em `executar()` e a devolve em `desfazer()`, gravando o `MovimentoEstoque`. A criação da OS executa os comandos pelo `ExecutorComandos`; a exclusão os recria a partir dos itens e chama `desfazer_todos()`. A baixa e o estorno deixaram de ser escritos duas vezes nas views. |
+| **Iterator** | `relatorios/iteradores.py` (`LinhasRelatorio`, `IteradorLinhas`) | As linhas dos relatórios operacionais são buscadas no banco em lotes de 500, em vez de carregadas todas numa lista. Cada percurso tem o seu próprio iterador, e os exportadores e o template não mudaram. |
 
 A documentação completa (contexto, problema, solução, diagramas e comparação com os exemplos de aula) está em [`docs/padroes-de-projeto.md`](docs/padroes-de-projeto.md).
 
