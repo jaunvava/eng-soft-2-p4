@@ -40,6 +40,31 @@ class OrdemVeiculoTests(TestCase):
         self.assertTrue(MovimentoEstoque.objects.filter(produto=produto, tipo='saida', quantidade=2).exists())
 
 
+class OrdemSemTecnicoTests(TestCase):
+    def setUp(self):
+        empresa = Empresa.objects.create(codigo='TEC', nome='Sem técnico')
+        cliente = Cliente.objects.create(empresa=empresa, nome='Cliente')
+        user = User.objects.create_user('admin-tec', password='senha')
+        PerfilUsuario.objects.create(user=user, empresa=empresa, perfil='admin')
+        self.os = OrdemServico.objects.create(
+            empresa=empresa, cliente=cliente, tecnico=None, equipamento='Carro', defeito_reclamado='Revisão',
+        )
+        self.client.login(username='admin-tec', password='senha')
+
+    def test_lista_sem_tecnico(self):
+        response = self.client.get(reverse('ordens:lista'))
+        self.assertEqual(response.status_code, 200)
+
+    def test_detalhe_sem_tecnico(self):
+        response = self.client.get(reverse('ordens:detalhe', args=[self.os.pk]))
+        self.assertEqual(response.status_code, 200)
+
+    def test_imprimir_sem_tecnico(self):
+        response = self.client.get(reverse('ordens:imprimir', args=[self.os.pk]))
+        self.assertContains(response, 'Não atribuído')
+        self.assertContains(response, 'Técnico Responsável')
+
+
 class ComandoEstoqueTests(TestCase):
     def setUp(self):
         self.empresa = Empresa.objects.create(codigo='CMD', nome='Comandos')

@@ -61,7 +61,7 @@
             {{ os.equipamento|truncatechars:20 }}
             {% if os.marca %}<br><small style="color:var(--text-muted);">{{ os.marca }} {{ os.modelo }}</small>{% endif %}
           </td>
-          <td>{{ os.tecnico.get_full_name|default:os.tecnico.username|default:"-" }}</td>
+          <td>{% firstof os.tecnico.get_full_name os.tecnico.username "-" %}</td>
           <td>
             {% if os.prioridade == 'urgente' %}
               <span class="badge-status badge-atrasado">Urgente</span>
