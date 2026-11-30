@@ -5,11 +5,11 @@ from django.contrib import messages
 from django.db.models import Q
 from django.db import transaction
 from decimal import Decimal, InvalidOperation
-from django.utils import timezone
+from .comandos import AlterarStatusOS, BaixarPecaEstoque, ExecutorComandos
 from .models import OrdemServico, ItemOrdemServico
 from clientes.consultas import cliente_da_empresa
 from clientes.models import Veiculo
-from produtos.models import Produto, MovimentoEstoque
+from produtos.models import Produto
 from django.contrib.auth.models import User
 
 
@@ -69,6 +69,7 @@ def nova(request):
                     garantia_dias=garantia, valor_servicos=Decimal('0'), valor_pecas=Decimal('0'),
                 )
 
+                executor = ExecutorComandos()
                 v_servicos = Decimal('0')
                 v_pecas = Decimal('0')
                 total_itens = max(len(tipos), len(produtos_ids), len(descricoes), len(qtds), len(precos))
@@ -87,16 +88,7 @@ def nova(request):
                         tipo = 'peca' if produto.tipo == 'produto' else 'servico'
                         desc = desc or produto.nome
                         if tipo == 'peca':
-                            if produto.estoque_atual < qty:
-                                raise ValueError(f'Estoque insuficiente para {produto.nome}. Disponível: {produto.estoque_atual}.')
-                            anterior = produto.estoque_atual
-                            produto.estoque_atual -= qty
-                            produto.save(update_fields=['estoque_atual', 'atualizado_em'])
-                            MovimentoEstoque.objects.create(
-                                produto=produto, tipo='saida', quantidade=qty,
-                                estoque_anterior=anterior, estoque_posterior=produto.estoque_atual,
-                                motivo=f'Utilização na OS #{os.numero}', usuario=request.user,
-                            )
+                            executor.executar(BaixarPecaEstoque(produto, qty, os.numero, request.user))
                     if not desc:
                         continue
                     item = ItemOrdemServico.objects.create(
@@ -134,10 +126,7 @@ def editar_status(request, pk):
     os = get_object_or_404(OrdemServico, pk=pk, empresa=request.empresa)
     novo_status = request.POST.get('status')
     if novo_status in dict(OrdemServico.STATUS_CHOICES):
-        os.status = novo_status
-        if novo_status in ('pronta', 'entregue'):
-            os.data_conclusao = timezone.now()
-        os.save()
+        AlterarStatusOS(os, novo_status).executar()
         messages.success(request, f'Status atualizado: {os.get_status_display()}')
     return redirect('ordens:detalhe', pk=pk)
 
@@ -147,16 +136,11 @@ def editar_status(request, pk):
 def excluir(request, pk):
     os = get_object_or_404(OrdemServico, pk=pk, empresa=request.empresa)
     with transaction.atomic():
-        for item in os.itens.filter(tipo='peca', produto__isnull=False).select_related('produto'):
+        executor = ExecutorComandos()
+        for item in os.itens.filter(tipo='peca', produto__isnull=False).order_by('pk'):
             produto = Produto.objects.select_for_update().get(pk=item.produto_id)
-            anterior = produto.estoque_atual
-            produto.estoque_atual += item.quantidade
-            produto.save(update_fields=['estoque_atual', 'atualizado_em'])
-            MovimentoEstoque.objects.create(
-                produto=produto, tipo='entrada', quantidade=item.quantidade,
-                estoque_anterior=anterior, estoque_posterior=produto.estoque_atual,
-                motivo=f'Estorno por exclusão da OS #{os.numero}', usuario=request.user,
-            )
+            executor.registrar(BaixarPecaEstoque(produto, item.quantidade, os.numero, request.user))
+        executor.desfazer_todos()
         os.delete()
     messages.success(request, 'OS excluída.')
     return redirect('ordens:lista')

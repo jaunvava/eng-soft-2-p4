@@ -228,7 +228,7 @@
       </div>
       <div class="info-group">
         <span class="info-label">Vendedor / Consultor</span>
-        <span class="info-value">{{ orcamento.vendedor.get_full_name|default:orcamento.vendedor.username|default:"Não informado" }}</span>
+        <span class="info-value">{% firstof orcamento.vendedor.get_full_name orcamento.vendedor.username "Não informado" %}</span>
       </div>
       <div class="info-group">
         <span class="info-label">Status do Orçamento</span>
