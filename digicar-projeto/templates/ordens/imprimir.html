@@ -240,7 +240,7 @@
       </div>
       <div class="info-group">
         <span class="info-label">Técnico Responsável</span>
-        <span class="info-value">{{ os.tecnico.get_full_name|default:os.tecnico.username|default:"Não atribuído" }}</span>
+        <span class="info-value">{% firstof os.tecnico.get_full_name os.tecnico.username "Não atribuído" %}</span>
       </div>
       <div class="info-group">
         <span class="info-label">Data de Entrada</span>
@@ -370,7 +370,7 @@
     <!-- Assinaturas -->
     <div class="signatures">
       <div>
-        <div class="signature-line">{{ os.tecnico.get_full_name|default:os.tecnico.username|default:"Técnico Responsável" }}</div>
+        <div class="signature-line">{% firstof os.tecnico.get_full_name os.tecnico.username "Técnico Responsável" %}</div>
         <div style="font-size:9px; color:#64748b; margin-top:2px;">Equipe Técnica</div>
       </div>
       <div>
