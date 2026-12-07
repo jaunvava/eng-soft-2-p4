@@ -15,12 +15,14 @@ from core.formatacao import formatar_moeda, formatar_quantidade
 from ordens.models import OrdemServico
 from produtos.models import Produto
 
+from .iteradores import LinhasRelatorio
+
 
 @dataclass(frozen=True)
 class DadosRelatorio:
     titulo: str
     colunas: list
-    linhas: list
+    linhas: LinhasRelatorio
 
 
 # ---- Produtos ----
@@ -43,7 +45,7 @@ class RelatorioClientes(RelatorioOperacional):
     colunas = ['Nome', 'Documento', 'Telefone', 'Cidade', 'Status']
 
     def consultar(self, empresa):
-        return Cliente.objects.filter(empresa=empresa).order_by('nome')
+        return Cliente.objects.filter(empresa=empresa).order_by('nome', 'pk')
 
     def linha(self, cliente):
         return [
@@ -60,7 +62,8 @@ class RelatorioVeiculos(RelatorioOperacional):
     colunas = ['Placa', 'Veículo', 'Cliente', 'Chassi']
 
     def consultar(self, empresa):
-        return Veiculo.objects.filter(cliente__empresa=empresa).select_related('cliente')
+        return (Veiculo.objects.filter(cliente__empresa=empresa)
+                .select_related('cliente').order_by('placa', 'pk'))
 
     def linha(self, veiculo):
         return [
@@ -76,7 +79,7 @@ class RelatorioEstoque(RelatorioOperacional):
     colunas = ['Produto', 'Código', 'Atual', 'Mínimo', 'Situação']
 
     def consultar(self, empresa):
-        return Produto.objects.filter(empresa=empresa, tipo='produto').order_by('nome')
+        return Produto.objects.filter(empresa=empresa, tipo='produto').order_by('nome', 'pk')
 
     def linha(self, produto):
         return [
@@ -93,7 +96,8 @@ class RelatorioOrdens(RelatorioOperacional):
     colunas = ['Número', 'Cliente', 'Veículo', 'Status', 'Total']
 
     def consultar(self, empresa):
-        return OrdemServico.objects.filter(empresa=empresa).select_related('cliente', 'veiculo')
+        return (OrdemServico.objects.filter(empresa=empresa)
+                .select_related('cliente', 'veiculo').order_by('-data_entrada', '-pk'))
 
     def linha(self, ordem):
         return [
@@ -115,7 +119,7 @@ class RelatorioCreator(ABC):
 
     def montar(self, empresa) -> DadosRelatorio:
         relatorio = self.criar_relatorio()
-        linhas = [relatorio.linha(registro) for registro in relatorio.consultar(empresa)]
+        linhas = LinhasRelatorio(relatorio.consultar(empresa), relatorio.linha)
         return DadosRelatorio(relatorio.titulo, list(relatorio.colunas), linhas)
 
 

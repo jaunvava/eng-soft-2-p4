@@ -10,6 +10,7 @@ from core.models import Empresa, PerfilUsuario
 from produtos.models import Produto
 
 from .exportadores import ExportadorCSV, ExportadorJSON, ExportadorRelatorio, obter_exportador
+from .iteradores import LinhasRelatorio
 from .operacionais import (
     CRIADORES,
     DadosRelatorio,
@@ -87,14 +88,14 @@ class FactoryMethodTests(TestCase):
     def test_montar_filtra_pela_empresa(self):
         dados = obter_criador('clientes').montar(self.empresa)
         self.assertEqual(dados.colunas, RelatorioClientes.colunas)
-        self.assertEqual(dados.linhas, [['Ana', '—', '—', 'Recife', 'Ativo']])
+        self.assertEqual(list(dados.linhas), [['Ana', '—', '—', 'Recife', 'Ativo']])
 
     def test_estoque_formata_quantidades(self):
         Produto.objects.create(
             empresa=self.empresa, nome='Filtro', tipo='produto', unidade='UN',
             estoque_atual=Decimal('2.500'), estoque_minimo=Decimal('5'),
         )
-        linha = obter_criador('estoque').montar(self.empresa).linhas[0]
+        linha = list(obter_criador('estoque').montar(self.empresa).linhas)[0]
         self.assertEqual(linha[2:], ['2,5 UN', '5', 'Baixo'])
 
 
@@ -137,3 +138,52 @@ class RelatorioOperacionalTests(TestCase):
         response = self.client.get(reverse('relatorios:operacional', args=['veiculos']))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Relatório de Veículos')
+
+
+class IteradorLinhasTests(TestCase):
+    def setUp(self):
+        self.empresa = Empresa.objects.create(codigo='ITE', nome='Iterator')
+        for nome in ['Eva', 'Ana', 'Duda', 'Bia', 'Caio']:
+            Cliente.objects.create(empresa=self.empresa, nome=nome)
+        self.queryset = Cliente.objects.filter(empresa=self.empresa).order_by('nome', 'pk')
+
+    def linhas(self, tamanho_lote):
+        return LinhasRelatorio(self.queryset, lambda cliente: [cliente.nome], tamanho_lote)
+
+    def test_percorre_todos_os_lotes_na_ordem(self):
+        self.assertEqual(list(self.linhas(2)), [['Ana'], ['Bia'], ['Caio'], ['Duda'], ['Eva']])
+
+    def test_busca_um_lote_por_consulta(self):
+        linhas = self.linhas(2)
+        with self.assertNumQueries(3):
+            for _ in linhas:
+                pass
+
+    def test_cada_percurso_tem_iterador_proprio(self):
+        linhas = self.linhas(2)
+        self.assertIsNot(iter(linhas), iter(linhas))
+        self.assertEqual(list(linhas), list(linhas))
+
+    def test_iterador_esgotado_continua_esgotado(self):
+        iterador = iter(self.linhas(10))
+        self.assertEqual(len(list(iterador)), 5)
+        with self.assertRaises(StopIteration):
+            next(iterador)
+
+    def test_len_conta_no_banco(self):
+        self.assertEqual(len(self.linhas(2)), 5)
+
+    def test_queryset_vazio(self):
+        vazio = LinhasRelatorio(Cliente.objects.none(), lambda c: [c.nome], 2)
+        self.assertEqual(list(vazio), [])
+        documento = json.loads(ExportadorJSON().exportar(DadosRelatorio('V', ['Nome'], vazio), 'r').content)
+        self.assertEqual((documento['registros'], documento['total']), ([], 0))
+
+    def test_exportador_valida_e_exporta_sem_perder_linhas(self):
+        dados = DadosRelatorio('Clientes', ['Nome'], self.linhas(2))
+        conteudo = ExportadorCSV().exportar(dados, 'r').content.decode('utf-8')
+        self.assertEqual(conteudo, '﻿Nome\r\nAna\r\nBia\r\nCaio\r\nDuda\r\nEva\r\n')
+
+    def test_lote_invalido(self):
+        with self.assertRaises(ValueError):
+            self.linhas(0)
