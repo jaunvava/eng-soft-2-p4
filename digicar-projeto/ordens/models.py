@@ -3,6 +3,7 @@ from core.models import Empresa
 from clientes.models import Cliente, Veiculo
 from produtos.models import Produto
 from django.contrib.auth.models import User
+from .estados import estado_de
 
 
 class OrdemServico(models.Model):
@@ -63,6 +64,13 @@ class OrdemServico(models.Model):
     def __str__(self):
         return f'OS #{self.numero or self.pk} - {self.cliente.nome}'
 
+    @property
+    def estado(self):
+        return estado_de(self.status)
+
+    def mudar_status(self, novo_status):
+        self.estado.mudar_para(self, novo_status)
+
     def save(self, *args, **kwargs):
         if not self.numero:
             ultimo = OrdemServico.objects.filter(empresa=self.empresa).order_by('-numero').first()
@@ -95,3 +103,19 @@ class ItemOrdemServico(models.Model):
     def save(self, *args, **kwargs):
         self.subtotal = self.quantidade * self.preco_unitario
         super().save(*args, **kwargs)
+
+
+class HistoricoStatusOS(models.Model):
+    ordem = models.ForeignKey(OrdemServico, on_delete=models.CASCADE, related_name='historico_status')
+    status_anterior = models.CharField('Status anterior', max_length=20, choices=OrdemServico.STATUS_CHOICES, blank=True)
+    status_novo = models.CharField('Novo status', max_length=20, choices=OrdemServico.STATUS_CHOICES)
+    usuario = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
+    criado_em = models.DateTimeField('Data', auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Histórico de status da OS'
+        verbose_name_plural = 'Históricos de status da OS'
+        ordering = ['criado_em', 'pk']
+
+    def __str__(self):
+        return f'OS #{self.ordem.numero}: {self.status_anterior or "nova"} -> {self.status_novo}'

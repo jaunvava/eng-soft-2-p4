@@ -23,7 +23,7 @@
       </div>
       {% url 'clientes:novo_veiculo' as url_novo %}
       {% url 'clientes:veiculos' as url_limpar %}
-      {% include '_filtros_acoes.html' with total=veiculos.count rotulo_total="veículo(s) no total" url_novo=url_novo url_limpar=url_limpar %}
+      {% include '_filtros_acoes.html' with total=veiculos.count rotulo_total="veículo(s) no total" url_novo=url_novo url_limpar=url_limpar modal_tamanho="lg" %}
     </form>
   </div>
 </div>

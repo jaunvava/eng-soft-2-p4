@@ -7,6 +7,7 @@
     rotulo_total texto após o número (ex.: "cliente(s) no total")
     url_novo     URL do botão Novo (omita para esconder)
     texto_novo   texto do botão Novo (padrão: "Novo")
+    modal_tamanho tamanho do modal do botão Novo: "lg" ou "xl" (padrão: "xl")
     url_limpar   URL que limpa os filtros
     imprimir     nome da função JS de impressão (omita para esconder o botão Imprimir)
     exportar     nome da função JS de exportação para Excel (opcional)
@@ -17,7 +18,7 @@
   <span class="filtros-total">{{ total }} {{ rotulo_total }}</span>
   <div class="filtros-botoes">
     {% if url_novo %}
-    <a href="{{ url_novo }}" class="btn-action-green">
+    <a href="{{ url_novo }}" class="btn-action-green" data-modal-form data-modal-tamanho="{{ modal_tamanho|default:'xl' }}">
       <i class="bi bi-plus-lg"></i> {{ texto_novo|default:"Novo" }}
     </a>
     {% endif %}

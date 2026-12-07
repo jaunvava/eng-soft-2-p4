@@ -2074,3 +2074,60 @@ span.flatpickr-weekday {
 .busca-cliente-erro {
   color: var(--danger);
 }
+
+.modal-form .modal-content {
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.modal-form .modal-header {
+  border-bottom: 1px solid var(--border-color);
+  padding: 14px 20px;
+}
+
+.modal-form .modal-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.modal-form .modal-body {
+  position: relative;
+  padding: 0;
+  background: var(--content-bg);
+}
+
+.modal-form-iframe {
+  display: block;
+  width: 100%;
+  border: 0;
+  visibility: hidden;
+}
+
+.modal-form-iframe.carregado {
+  visibility: visible;
+}
+
+.modal-form-carregando {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(241, 245, 249, 0.85);
+  color: var(--primary);
+}
+
+.modal-form-carregando[hidden] {
+  display: none;
+}
+
+.pagina-modal .page-content {
+  padding: 20px;
+}
+
+.pagina-modal .page-header {
+  display: none;
+}

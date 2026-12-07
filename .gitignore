@@ -4,6 +4,7 @@ target/
 *.class
 .idea/
 *.iml
+ASSETS
 
 # OS
 .DS_Store

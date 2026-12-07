@@ -5,11 +5,14 @@ from django.contrib import messages
 from django.db.models import Q
 from django.db import transaction
 from decimal import Decimal, InvalidOperation
-from django.utils import timezone
+from .comandos import AlterarStatusOS, BaixarPecaEstoque, ExecutorComandos
+from .composicao import ComposicaoOS
+from .estados import TransicaoInvalida, estado_de, estados_iniciais
 from .models import OrdemServico, ItemOrdemServico
+from .observadores import MudancaStatusOS, publicador_status_os
 from clientes.consultas import cliente_da_empresa
 from clientes.models import Veiculo
-from produtos.models import Produto, MovimentoEstoque
+from produtos.models import Produto
 from django.contrib.auth.models import User
 
 
@@ -49,6 +52,9 @@ def nova(request):
                 veiculo = get_object_or_404(Veiculo, pk=request.POST.get('veiculo'), cliente=cliente)
 
             tecnico = get_object_or_404(tecnicos, pk=tecnico_id) if tecnico_id else None
+            estado_inicial = estado_de(request.POST.get('status') or 'aberta')
+            if not estado_inicial.inicial:
+                raise TransicaoInvalida(f'Uma OS nova não pode começar como "{estado_inicial.nome}".')
             tipos = request.POST.getlist('item_tipo')
             produtos_ids = request.POST.getlist('item_produto')
             descricoes = request.POST.getlist('item_descricao')
@@ -58,7 +64,7 @@ def nova(request):
             with transaction.atomic():
                 os = OrdemServico.objects.create(
                     empresa=empresa, cliente=cliente, veiculo=veiculo, tecnico=tecnico,
-                    status=request.POST.get('status', 'aberta'),
+                    status=estado_inicial.codigo,
                     prioridade=request.POST.get('prioridade', 'normal'),
                     equipamento=request.POST.get('equipamento'), marca=request.POST.get('marca', ''),
                     modelo=request.POST.get('modelo', ''), numero_serie=request.POST.get('numero_serie', ''),
@@ -69,8 +75,8 @@ def nova(request):
                     garantia_dias=garantia, valor_servicos=Decimal('0'), valor_pecas=Decimal('0'),
                 )
 
-                v_servicos = Decimal('0')
-                v_pecas = Decimal('0')
+                executor = ExecutorComandos()
+                composicao = ComposicaoOS()
                 total_itens = max(len(tipos), len(produtos_ids), len(descricoes), len(qtds), len(precos))
                 for indice in range(total_itens):
                     tipo = tipos[indice] if indice < len(tipos) else 'servico'
@@ -87,28 +93,19 @@ def nova(request):
                         tipo = 'peca' if produto.tipo == 'produto' else 'servico'
                         desc = desc or produto.nome
                         if tipo == 'peca':
-                            if produto.estoque_atual < qty:
-                                raise ValueError(f'Estoque insuficiente para {produto.nome}. Disponível: {produto.estoque_atual}.')
-                            anterior = produto.estoque_atual
-                            produto.estoque_atual -= qty
-                            produto.save(update_fields=['estoque_atual', 'atualizado_em'])
-                            MovimentoEstoque.objects.create(
-                                produto=produto, tipo='saida', quantidade=qty,
-                                estoque_anterior=anterior, estoque_posterior=produto.estoque_atual,
-                                motivo=f'Utilização na OS #{os.numero}', usuario=request.user,
-                            )
+                            executor.executar(BaixarPecaEstoque(produto, qty, os.numero, request.user))
                     if not desc:
                         continue
                     item = ItemOrdemServico.objects.create(
                         ordem=os, tipo=tipo, produto=produto, descricao=desc,
                         quantidade=qty, preco_unitario=preco, subtotal=qty * preco,
                     )
-                    if tipo == 'servico': v_servicos += item.subtotal
-                    else: v_pecas += item.subtotal
+                    composicao.adicionar_item(item)
 
-                os.valor_servicos = v_servicos
-                os.valor_pecas = v_pecas
+                os.valor_servicos = composicao.servicos.total()
+                os.valor_pecas = composicao.pecas.total()
                 os.save()
+                publicador_status_os.publicar(MudancaStatusOS(os, '', os.status, request.user))
 
             messages.success(request, f'OS #{os.numero} criada com sucesso!')
             return redirect('ordens:detalhe', pk=os.pk)
@@ -117,28 +114,36 @@ def nova(request):
     return render(request, 'ordens/form.html', {
         'titulo': 'Nova Ordem de Serviço',
         'produtos': produtos, 'tecnicos': tecnicos,
-        'status_choices': OrdemServico.STATUS_CHOICES,
+        'status_choices': [(e.codigo, e.nome) for e in estados_iniciais()],
         'prioridade_choices': OrdemServico.PRIORIDADE_CHOICES,
     })
 
 
 @login_required
 def detalhe(request, pk):
-    os    = get_object_or_404(OrdemServico, pk=pk, empresa=request.empresa)
-    itens = os.itens.all()
-    return render(request, 'ordens/detalhe.html', {'os': os, 'itens': itens})
+    os = get_object_or_404(OrdemServico, pk=pk, empresa=request.empresa)
+    return render(request, 'ordens/detalhe.html', {
+        'os': os,
+        'composicao': ComposicaoOS.da_ordem(os),
+        'historico': os.historico_status.select_related('usuario'),
+    })
 
 
 @login_required
 def editar_status(request, pk):
     os = get_object_or_404(OrdemServico, pk=pk, empresa=request.empresa)
     novo_status = request.POST.get('status')
-    if novo_status in dict(OrdemServico.STATUS_CHOICES):
-        os.status = novo_status
-        if novo_status in ('pronta', 'entregue'):
-            os.data_conclusao = timezone.now()
-        os.save()
-        messages.success(request, f'Status atualizado: {os.get_status_display()}')
+    if novo_status:
+        comando = AlterarStatusOS(os, novo_status, request.user)
+        try:
+            with transaction.atomic():
+                comando.executar()
+        except TransicaoInvalida as e:
+            messages.error(request, str(e))
+        else:
+            messages.success(request, f'Status atualizado: {os.get_status_display()}')
+            for aviso in comando.evento.avisos:
+                messages.info(request, aviso)
     return redirect('ordens:detalhe', pk=pk)
 
 
@@ -147,16 +152,11 @@ def editar_status(request, pk):
 def excluir(request, pk):
     os = get_object_or_404(OrdemServico, pk=pk, empresa=request.empresa)
     with transaction.atomic():
-        for item in os.itens.filter(tipo='peca', produto__isnull=False).select_related('produto'):
+        executor = ExecutorComandos()
+        for item in os.itens.filter(tipo='peca', produto__isnull=False).order_by('pk'):
             produto = Produto.objects.select_for_update().get(pk=item.produto_id)
-            anterior = produto.estoque_atual
-            produto.estoque_atual += item.quantidade
-            produto.save(update_fields=['estoque_atual', 'atualizado_em'])
-            MovimentoEstoque.objects.create(
-                produto=produto, tipo='entrada', quantidade=item.quantidade,
-                estoque_anterior=anterior, estoque_posterior=produto.estoque_atual,
-                motivo=f'Estorno por exclusão da OS #{os.numero}', usuario=request.user,
-            )
+            executor.registrar(BaixarPecaEstoque(produto, item.quantidade, os.numero, request.user))
+        executor.desfazer_todos()
         os.delete()
     messages.success(request, 'OS excluída.')
     return redirect('ordens:lista')
@@ -165,5 +165,4 @@ def excluir(request, pk):
 @login_required
 def imprimir(request, pk):
     os = get_object_or_404(OrdemServico, pk=pk, empresa=request.empresa)
-    itens = os.itens.select_related('produto')
-    return render(request, 'ordens/imprimir.html', {'os': os, 'itens': itens})
+    return render(request, 'ordens/imprimir.html', {'os': os, 'composicao': ComposicaoOS.da_ordem(os)})

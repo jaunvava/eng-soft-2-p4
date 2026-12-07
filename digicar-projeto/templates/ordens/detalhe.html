@@ -10,15 +10,21 @@
   </div>
   <div class="d-flex gap-2">
     <!-- Alterar status -->
+    {% if os.estado.final %}
+      <span class="btn-outline-custom d-inline-flex align-items-center" style="padding: 6px 16px; font-size:14px; height: 38px; cursor:default;" title="Esta OS não muda mais de status">
+        <i class="bi bi-lock me-1"></i> Status final: {{ os.get_status_display }}
+      </span>
+    {% else %}
     <form method="POST" action="{% url 'ordens:status' os.pk %}" class="d-flex gap-2" data-confirm="Alterar o status da OS #{{ os.numero }}?" data-confirm-botao="Sim, alterar">
       {% csrf_token %}
-      <select name="status" class="form-control-custom" style="width:180px;">
-        {% for val, label in os.STATUS_CHOICES %}
-          <option value="{{ val }}" {% if os.status == val %}selected{% endif %}>{{ label }}</option>
+      <select name="status" class="form-control-custom" style="width:190px;" aria-label="Novo status">
+        {% for val, label in os.estado.opcoes %}
+          <option value="{{ val }}">{{ label }}</option>
         {% endfor %}
       </select>
       <button type="submit" class="btn-primary-custom">Atualizar</button>
     </form>
+    {% endif %}
     <a href="{% url 'ordens:imprimir' os.pk %}" target="_blank" class="btn-primary-custom" style="padding: 6px 16px; font-size:14px; height: 38px;"><i class="bi bi-printer me-1"></i> Imprimir</a>
     <a href="{% url 'ordens:lista' %}" class="btn-outline-custom" style="padding: 6px 16px; font-size:14px; height: 38px;">
       <i class="bi bi-arrow-left me-1"></i> Voltar
@@ -73,36 +79,43 @@
     <div class="card">
       <div class="card-header">
         <h5 class="card-title"><i class="bi bi-list-task me-2"></i>Serviços e Peças</h5>
+        {% with n=composicao.quantidade_itens %}<span style="font-size:13px;color:var(--text-secondary);">{{ n }} {{ n|pluralize:"item,itens" }}</span>{% endwith %}
       </div>
       <div class="card-body p-0">
-        <table class="table-custom w-100" data-datatable data-dt-simple>
-          <thead>
-            <tr>
-              <th>Tipo</th>
-              <th>Descrição</th>
-              <th>Qtd</th>
-              <th>Preço Unit.</th>
-              <th>Subtotal</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for item in itens %}
-            <tr>
-              <td>
-                {% if item.tipo == 'servico' %}
-                  <span class="badge-status badge-aberta">Serviço</span>
-                {% else %}
-                  <span class="badge-status badge-pendente">Peça</span>
-                {% endif %}
-              </td>
-              <td>{{ item.descricao }}</td>
-              <td>{{ item.quantidade }}</td>
-              <td>R$ {{ item.preco_unitario|floatformat:2 }}</td>
-              <td><strong>R$ {{ item.subtotal|floatformat:2 }}</strong></td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
+        {% for grupo in composicao.grupos %}
+        <div data-grupo="{{ grupo.descricao }}">
+          <div class="d-flex justify-content-between align-items-center px-3 py-2" style="font-size:13px;font-weight:600;border-bottom:1px solid var(--border-color);{% if not forloop.first %}border-top:1px solid var(--border-color);{% endif %}">
+            <span>
+              {% if grupo == composicao.pecas %}<i class="bi bi-gear me-1"></i>{% else %}<i class="bi bi-tools me-1"></i>{% endif %}
+              {{ grupo.descricao }}
+              {% with n=grupo.quantidade_itens %}<span style="font-weight:400;color:var(--text-secondary);">({{ n }} {{ n|pluralize:"item,itens" }})</span>{% endwith %}
+            </span>
+            <span>Subtotal: R$ {{ grupo.total|floatformat:2 }}</span>
+          </div>
+          <table class="table-custom w-100" data-datatable data-dt-simple>
+            <thead>
+              <tr>
+                <th>Descrição</th>
+                <th>Qtd</th>
+                <th>Preço Unit.</th>
+                <th>Subtotal</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for folha in grupo.folhas %}
+              <tr>
+                <td>{{ folha.descricao }}</td>
+                <td>{{ folha.quantidade }}</td>
+                <td>R$ {{ folha.preco_unitario|floatformat:2 }}</td>
+                <td><strong>R$ {{ folha.total|floatformat:2 }}</strong></td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% empty %}
+        <p class="p-3 mb-0" style="color:var(--text-secondary);font-size:14px;">Nenhum item lançado nesta OS.</p>
+        {% endfor %}
       </div>
     </div>
   </div>
@@ -165,6 +178,32 @@
           <span style="color:var(--text-secondary);">Garantia:</span>
           <strong> {{ os.garantia_dias }} dias</strong>
         </div>
+      </div>
+    </div>
+
+    <div class="card mt-3">
+      <div class="card-header"><h5 class="card-title"><i class="bi bi-clock-history me-2"></i>Histórico de Status</h5></div>
+      <div class="card-body" style="font-size:13px;">
+        {% for registro in historico %}
+        <div class="d-flex gap-2{% if not forloop.last %} mb-2 pb-2{% endif %}" {% if not forloop.last %}style="border-bottom:1px dashed var(--border-color);"{% endif %}>
+          <i class="bi bi-circle-fill" style="font-size:8px;color:var(--primary);margin-top:5px;"></i>
+          <div>
+            <div>
+              {% if registro.status_anterior %}
+                {{ registro.get_status_anterior_display }} <i class="bi bi-arrow-right"></i>
+                <strong>{{ registro.get_status_novo_display }}</strong>
+              {% else %}
+                OS criada como <strong>{{ registro.get_status_novo_display }}</strong>
+              {% endif %}
+            </div>
+            <div style="color:var(--text-secondary);font-size:12px;">
+              {{ registro.criado_em|date:"d/m/Y H:i" }} · {% firstof registro.usuario.get_full_name registro.usuario.username "Sistema" %}
+            </div>
+          </div>
+        </div>
+        {% empty %}
+        <p class="mb-0" style="color:var(--text-secondary);">Nenhuma mudança de status registrada.</p>
+        {% endfor %}
       </div>
     </div>
   </div>

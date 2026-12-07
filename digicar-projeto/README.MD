@@ -135,8 +135,14 @@ O app `storage` combina **Singleton**, **Adapter** e **Proxy**: `StorageManager.
 | **Factory Method** | `relatorios/operacionais.py` | Cada `RelatorioCreator` implementa `criar_relatorio()` e devolve o relatório operacional (clientes, veículos, estoque, OS). Substitui o `if/elif` por tipo na view. |
 | **Template Method** | `relatorios/exportadores.py` | `ExportadorRelatorio.exportar()` fixa as etapas (validar → cabeçalho → linhas → rodapé → resposta). `ExportadorCSV` e `ExportadorJSON` implementam só o que muda. Usado na exportação dos relatórios operacionais e de contas a receber. |
 | **Proxy** | `storage/proxy.py` (`CachedArquivoStorage`) | Fica na frente do `MongoStorageAdapter` com a mesma interface `ArquivoStorage`. Imagens já servidas vêm do cache em memória (LRU com limite em bytes), e a conexão com o MongoDB só é aberta quando o cache não resolve. O `ArquivoService` não mudou. |
+| **Command** | `ordens/comandos.py` (`BaixarPecaEstoque`, `AlterarStatusOS`) | `BaixarPecaEstoque` tira a peça do estoque em `executar()` e a devolve em `desfazer()`, gravando o `MovimentoEstoque`. A criação da OS executa os comandos pelo `ExecutorComandos`; a exclusão os recria a partir dos itens e chama `desfazer_todos()`. A baixa e o estorno deixaram de ser escritos duas vezes nas views. |
+| **Composite** | `ordens/composicao.py` (`ComposicaoOS`) | Os itens da OS formam uma árvore: `ItemOS` (folha) e `GrupoItensOS` (composto) respondem a `total()` do mesmo jeito. A OS tem os grupos "Serviços" e "Peças", e um grupo pode conter outro (um kit). A criação da OS, o detalhe e a impressão usam a composição para somar e exibir os subtotais. |
+| **State** | `ordens/estados.py` (`EstadoOS` e um estado por status) | Cada status da OS sabe para quais status ela pode ir e o que muda quando ela entra nele (data de conclusão). A `OrdemServico` delega com `mudar_status()`. Transições inválidas, como uma OS entregue voltar a "Aberta", passam a ser recusadas. |
+| **Observer** | `ordens/observadores.py` (`PublicadorStatusOS`) | A cada mudança de status, o publicador avisa os inscritos: `RegistrarHistoricoStatus` grava a linha do tempo da OS (`HistoricoStatusOS`) e `GerarContaReceberNaEntrega` lança a conta a receber quando a OS é entregue. Uma reação nova é só mais um inscrito. |
+| **Memento** | `produtos/memento.py` (`ProdutoMemento`, `HistoricoEdicoes`) | O `Produto` tira um retrato do cadastro antes de cada edição. O `HistoricoEdicoes` empilha os retratos na sessão (até 5 por produto), e o botão "Desfazer última edição" restaura o anterior sem mexer no estoque. |
+| **Mediator** | `static/js/mediador_os.js` (`FormularioOSMediator`) | Os componentes do formulário de nova OS (cliente, veículos, equipamento, itens, desconto, totais) não se chamam: cada um avisa o mediador, e ele decide quem reage. O formulário deixou de usar funções globais e `onclick`/`onchange` no HTML. |
 
-A documentação completa (contexto, problema, solução, diagramas e comparação com os exemplos de aula) está em [`docs/padroes-de-projeto.md`](docs/padroes-de-projeto.md).
+A documentação completa (contexto, problema, solução, diagramas e comparação com os exemplos de aula) está em [`docs/padroes-de-projeto.md`](docs/padroes-de-projeto.md). Os padrões Composite, State, Observer, Memento e Mediator estão em [`docs/padroes-atividade-8.md`](docs/padroes-atividade-8.md).
 
 ### Bancos com Docker (MySQL + MongoDB)
 
@@ -199,4 +205,5 @@ Uso interno. Todos os direitos reservados.
 python3 manage.py check
 python3 manage.py makemigrations --check --dry-run
 python3 manage.py test
+node --test ordens/tests_js/mediador_os.test.js
 ```

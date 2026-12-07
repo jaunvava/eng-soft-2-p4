@@ -71,7 +71,7 @@
       <div class="card-header"><h5 class="card-title">Informações</h5></div>
       <div class="card-body" style="font-size:14px;">
         <p><strong>Cliente:</strong> {{ orcamento.cliente.nome }}</p>
-        <p><strong>Vendedor:</strong> {{ orcamento.vendedor.get_full_name|default:orcamento.vendedor.username|default:"—" }}</p>
+        <p><strong>Vendedor:</strong> {% firstof orcamento.vendedor.get_full_name orcamento.vendedor.username "—" %}</p>
         <p><strong>Validade:</strong> {{ orcamento.validade|date:"d/m/Y" }}</p>
         <p><strong>Criado em:</strong> {{ orcamento.criado_em|date:"d/m/Y H:i" }}</p>
         {% if orcamento.observacoes %}
