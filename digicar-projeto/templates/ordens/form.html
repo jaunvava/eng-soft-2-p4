@@ -1,4 +1,5 @@
 {% extends base_template|default:'base.html' %}
+{% load static l10n %}
 {% block title %}Nova Ordem de Serviço{% endblock %}
 {% block breadcrumb %}Ordens / {{ titulo }}{% endblock %}
 
@@ -111,7 +112,7 @@
       <div class="card">
         <div class="card-header">
           <h5 class="card-title"><i class="bi bi-list-task me-2"></i>Serviços e Peças</h5>
-          <button type="button" onclick="addItemOS()" class="btn-outline-custom" style="padding:5px 14px;font-size:13px;">
+          <button type="button" data-acao="adicionar-item" class="btn-outline-custom" style="padding:5px 14px;font-size:13px;">
             <i class="bi bi-plus me-1"></i> Adicionar Item
           </button>
         </div>
@@ -132,6 +133,42 @@
               <!-- Itens adicionados por JS -->
             </tbody>
           </table>
+          <template id="modeloItemOS">
+            <tr>
+              <td>
+                <select name="item_tipo" class="form-control-custom" style="padding:7px 10px;" aria-label="Tipo do item">
+                  <option value="servico">Serviço</option>
+                  <option value="peca">Peça</option>
+                </select>
+              </td>
+              <td>
+                <select name="item_produto" class="form-control-custom item-produto" style="padding:7px 10px;" aria-label="Produto ou serviço cadastrado">
+                  <option value="">Item manual</option>
+                  {% for p in produtos %}<option value="{{ p.pk }}" data-tipo="{{ p.tipo }}" data-nome="{{ p.nome }}" data-preco="{{ p.preco_venda|unlocalize }}">{{ p.nome }}{% if p.tipo == 'produto' %} (estoque: {{ p.estoque_atual }}){% endif %}</option>{% endfor %}
+                </select>
+              </td>
+              <td>
+                <input type="text" name="item_descricao" class="form-control-custom" placeholder="Descrição do item..." aria-label="Descrição do item">
+              </td>
+              <td>
+                <input type="number" name="item_quantidade" value="1" min="0.01" step="0.01"
+                       data-mask="quantity" class="form-control-custom item-qty" style="text-align:right;" aria-label="Quantidade">
+              </td>
+              <td>
+                <input type="text" name="item_preco" value="0" data-mask="currency"
+                       class="form-control-custom item-preco" style="text-align:right;" aria-label="Preço unitário">
+              </td>
+              <td>
+                <span class="item-sub" style="font-weight:600;">R$ 0,00</span>
+              </td>
+              <td>
+                <button type="button" data-acao="remover-item" aria-label="Remover item"
+                        style="border:none;background:transparent;color:#ef4444;cursor:pointer;font-size:16px;">
+                  <i class="bi bi-x-circle"></i>
+                </button>
+              </td>
+            </tr>
+          </template>
         </div>
         <div class="card-body" style="border-top:1px solid var(--border-color);background:#f8fafc;">
           <div class="row justify-content-end">
@@ -178,170 +215,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script>
-/* ── Veículos do cliente escolhido (buscados no servidor) ── */
-(function () {
-  var select = document.getElementById('os_veiculo');
-  var busca  = document.querySelector('[data-busca-cliente]');
-  var veiculos = {};
-
-  function opcao(valor, texto) {
-    var o = document.createElement('option');
-    o.value = valor;
-    o.textContent = texto;
-    return o;
-  }
-
-  function preencherSeVazio(nome, valor) {
-    var campo = document.querySelector('[name="' + nome + '"]');
-    if (campo && !campo.value.trim() && valor) campo.value = valor;
-  }
-
-  busca.addEventListener('cliente-selecionado', function (e) {
-    select.innerHTML = '';
-    veiculos = {};
-    if (!e.detail) {
-      select.appendChild(opcao('', 'Selecione o cliente primeiro'));
-      select.disabled = true;
-      return;
-    }
-    select.appendChild(opcao('', 'Carregando veículos…'));
-    select.disabled = true;
-    fetch(select.dataset.url.replace('/0/', '/' + e.detail.id + '/'), { credentials: 'same-origin' })
-      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-      .then(function (dados) {
-        select.innerHTML = '';
-        select.appendChild(opcao('', dados.resultados.length ? 'Sem veículo vinculado' : 'Cliente sem veículos cadastrados'));
-        dados.resultados.forEach(function (v) {
-          veiculos[v.id] = v;
-          select.appendChild(opcao(v.id, v.placa + ' — ' + v.descricao + (v.ano ? ' (' + v.ano + ')' : '')));
-        });
-        select.disabled = false;
-        if (dados.resultados.length === 1) {
-          select.value = dados.resultados[0].id;
-          select.dispatchEvent(new Event('change'));
-        }
-      })
-      .catch(function () {
-        select.innerHTML = '';
-        select.appendChild(opcao('', 'Não foi possível carregar os veículos'));
-      });
-  });
-
-  // Ao escolher o veículo, adianta os dados do equipamento (sem apagar o que já foi digitado).
-  select.addEventListener('change', function () {
-    var v = veiculos[select.value];
-    if (!v) return;
-    preencherSeVazio('equipamento', v.descricao);
-    preencherSeVazio('marca', v.marca);
-    preencherSeVazio('modelo', v.modelo);
-    preencherSeVazio('numero_serie', v.placa);
-  });
-})();
-</script>
-<script>
-let itemCount = 0;
-
-function addItemOS() {
-  const tbody = document.getElementById('itensBody');
-  const index = itemCount++;
-  const tr = document.createElement('tr');
-  tr.id = 'item_' + index;
-  tr.innerHTML = `
-    <td>
-      <select name="item_tipo" class="form-control-custom" style="padding:7px 10px;" onchange="recalcOS()">
-        <option value="servico">Serviço</option>
-        <option value="peca">Peça</option>
-      </select>
-    </td>
-    <td>
-      <select name="item_produto" class="form-control-custom item-produto" style="padding:7px 10px;" onchange="selecionarProduto(this)">
-        <option value="">Item manual</option>
-        {% for p in produtos %}<option value="{{ p.pk }}" data-tipo="{{ p.tipo }}" data-nome="{{ p.nome|escapejs }}" data-preco="{{ p.preco_venda }}">{{ p.nome }}{% if p.tipo == 'produto' %} (estoque: {{ p.estoque_atual }}){% endif %}</option>{% endfor %}
-      </select>
-    </td>
-    <td>
-      <input type="text" name="item_descricao" class="form-control-custom" placeholder="Descrição do item...">
-    </td>
-    <td>
-      <input type="number" name="item_quantidade" value="1" min="0.01" step="0.01"
-             data-mask="quantity" class="form-control-custom item-qty" style="text-align:right;">
-    </td>
-    <td>
-      <input type="text" name="item_preco" value="0" data-mask="currency"
-             class="form-control-custom item-preco" style="text-align:right;">
-    </td>
-    <td>
-      <span class="item-sub" style="font-weight:600;">R$ 0,00</span>
-    </td>
-    <td>
-      <button type="button" onclick="removeItemOS('item_${index}')"
-              style="border:none;background:transparent;color:#ef4444;cursor:pointer;font-size:16px;">
-        <i class="bi bi-x-circle"></i>
-      </button>
-    </td>`;
-  tbody.appendChild(tr);
-  // Inicializa máscaras nos campos recém inseridos
-  initFieldMasks(tr);
-  // Vincula recalc aos hidden inputs gerados pela máscara
-  tr.querySelectorAll('input[type="hidden"]').forEach(function(h) {
-    h.addEventListener('input', function() { calcRow(h); recalcOS(); });
-  });
-  tr.querySelector('.item-qty').addEventListener('input', function() { calcRow(this); recalcOS(); });
-}
-
-function calcRow(inputOrTr) {
-  const tr   = (inputOrTr instanceof HTMLTableRowElement) ? inputOrTr : inputOrTr.closest('tr');
-  const qty  = parseFloat(tr.querySelector('.item-qty')?.value) || 0;
-  const precoEl = tr.querySelector('input[type="hidden"][name="item_preco"]') ||
-                  tr.querySelector('.item-preco');
-  const prec = parseFloat(precoEl?.value) || 0;
-  const sub  = qty * prec;
-  tr.querySelector('.item-sub').textContent = 'R$ ' + sub.toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2});
-}
-
-function selecionarProduto(select) {
-  const tr = select.closest('tr');
-  const option = select.options[select.selectedIndex];
-  if (!option.value) return;
-  tr.querySelector('select[name="item_tipo"]').value = option.dataset.tipo === 'produto' ? 'peca' : 'servico';
-  tr.querySelector('input[name="item_descricao"]').value = option.dataset.nome;
-  const preco = tr.querySelector('input[type="hidden"][name="item_preco"]') || tr.querySelector('.item-preco');
-  preco.value = option.dataset.preco || '0';
-  preco.dispatchEvent(new Event('input', {bubbles: true}));
-  calcRow(tr);
-  recalcOS();
-}
-
-function removeItemOS(id) {
-  const el = document.getElementById(id);
-  if (el) el.remove();
-  recalcOS();
-}
-
-function recalcOS() {
-  let vServicos = 0, vPecas = 0;
-  document.querySelectorAll('#itensBody tr').forEach(tr => {
-    const tipo = tr.querySelector('select[name="item_tipo"]')?.value;
-    const qty  = parseFloat(tr.querySelector('.item-qty')?.value) || 0;
-    const precoEl = tr.querySelector('input[type="hidden"][name="item_preco"]') ||
-                    tr.querySelector('.item-preco');
-    const prec = parseFloat(precoEl?.value) || 0;
-    const sub  = qty * prec;
-    if (tipo === 'servico') vServicos += sub;
-    else vPecas += sub;
-  });
-  // Desconto: hidden criado pela máscara ou campo direto
-  const descHidden = document.querySelector('input[type="hidden"][name="desconto"]');
-  const desc  = parseFloat((descHidden || document.getElementById('descontoOS'))?.value) || 0;
-  const total = Math.max(0, vServicos + vPecas - desc);
-  const fmt   = v => 'R$ ' + v.toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2});
-  document.getElementById('totalServicos').textContent = fmt(vServicos);
-  document.getElementById('totalPecas').textContent    = fmt(vPecas);
-  document.getElementById('totalOS').textContent       = fmt(total);
-}
-
-// Adicionar um item inicial
-addItemOS();
-</script>
+<script src="{% static 'js/mediador_os.js' %}" defer></script>
 {% endblock %}

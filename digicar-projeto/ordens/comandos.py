@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
-from django.utils import timezone
 from produtos.models import MovimentoEstoque
+from .observadores import MudancaStatusOS, publicador_status_os
 
 
 class Comando(ABC):
@@ -46,26 +46,32 @@ class BaixarPecaEstoque(Comando):
 
 class AlterarStatusOS(Comando):
 
-    STATUS_DE_CONCLUSAO = ('pronta', 'entregue')
-
-    def __init__(self, ordem, novo_status):
+    def __init__(self, ordem, novo_status, usuario=None, publicador=None):
         self.ordem = ordem
         self.novo_status = novo_status
+        self.usuario = usuario
+        self.publicador = publicador if publicador is not None else publicador_status_os
+        self.evento = None
         self._status_anterior = None
         self._conclusao_anterior = None
 
     def executar(self):
         self._status_anterior = self.ordem.status
         self._conclusao_anterior = self.ordem.data_conclusao
-        self.ordem.status = self.novo_status
-        if self.novo_status in self.STATUS_DE_CONCLUSAO:
-            self.ordem.data_conclusao = timezone.now()
+        self.ordem.mudar_status(self.novo_status)
         self.ordem.save()
+        self._publicar(self._status_anterior, self.ordem.status)
 
     def desfazer(self):
+        atual = self.ordem.status
         self.ordem.status = self._status_anterior
         self.ordem.data_conclusao = self._conclusao_anterior
         self.ordem.save()
+        self._publicar(atual, self._status_anterior)
+
+    def _publicar(self, anterior, novo):
+        self.evento = MudancaStatusOS(self.ordem, anterior, novo, self.usuario)
+        self.publicador.publicar(self.evento)
 
 
 class ExecutorComandos:
