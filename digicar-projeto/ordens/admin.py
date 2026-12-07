@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import OrdemServico, ItemOrdemServico
+from .models import OrdemServico, ItemOrdemServico, HistoricoStatusOS
 
 
 class ItemOSInline(admin.TabularInline):
@@ -7,9 +7,16 @@ class ItemOSInline(admin.TabularInline):
     extra = 0
 
 
+class HistoricoStatusInline(admin.TabularInline):
+    model = HistoricoStatusOS
+    extra = 0
+    can_delete = False
+    readonly_fields = ['status_anterior', 'status_novo', 'usuario', 'criado_em']
+
+
 @admin.register(OrdemServico)
 class OrdemServicoAdmin(admin.ModelAdmin):
     list_display = ['numero', 'cliente', 'equipamento', 'status', 'prioridade', 'total', 'empresa']
     list_filter = ['empresa', 'status', 'prioridade']
     search_fields = ['numero', 'cliente__nome', 'equipamento']
-    inlines = [ItemOSInline]
+    inlines = [ItemOSInline, HistoricoStatusInline]

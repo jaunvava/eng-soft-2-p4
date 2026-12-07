@@ -1,6 +1,9 @@
+from decimal import Decimal
+
 from django.db import models
 from django.core.validators import RegexValidator
 from core.models import Empresa
+from .memento import ProdutoMemento
 
 
 def caminho_imagem_produto(instance, filename):
@@ -56,6 +59,25 @@ class Produto(models.Model):
     @property
     def estoque_baixo(self):
         return self.estoque_atual <= self.estoque_minimo
+
+    CAMPOS_MEMENTO = ('tipo', 'codigo', 'nome', 'unidade', 'preco_custo', 'preco_venda', 'estoque_minimo', 'ativo')
+
+    def criar_memento(self):
+        estado = tuple((campo, self._valor_para_memento(campo)) for campo in self.CAMPOS_MEMENTO)
+        return ProdutoMemento(self.pk, estado)
+
+    def restaurar(self, memento):
+        if memento.produto_id != self.pk:
+            raise ValueError('Este retrato pertence a outro produto.')
+        for campo, valor in memento._estado:
+            setattr(self, campo, self._meta.get_field(campo).to_python(valor))
+
+    def _valor_para_memento(self, campo):
+        definicao = self._meta.get_field(campo)
+        valor = definicao.to_python(getattr(self, campo))
+        if isinstance(valor, Decimal):
+            return f'{valor:.{definicao.decimal_places}f}'
+        return valor
 
 
 class MovimentoEstoque(models.Model):

@@ -7,6 +7,7 @@ from django.contrib import messages
 from django.db.models import Q
 from django.utils import timezone
 from django import forms
+from .memento import HistoricoEdicoes
 from .models import Produto, MovimentoEstoque
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
@@ -38,6 +39,7 @@ def lista(request):
         'tipo': tipo,
         'situacao': situacao,
         'total': total_registros,
+        'com_edicao_para_desfazer': HistoricoEdicoes(request.session).produtos_com_historico(),
     }
     return render(request, 'produtos/lista.html', context)
     
@@ -218,8 +220,10 @@ def novo(request):
 @login_required
 def editar(request, pk):
     produto = get_object_or_404(Produto, pk=pk, empresa=request.empresa)
+    historico = HistoricoEdicoes(request.session)
     if request.method == 'POST':
         try:
+            retrato = produto.criar_memento()
             with transaction.atomic():
                 estoque_anterior = produto.estoque_atual
                 produto.ativo         = (request.POST.get('ativo') in ['on', 'True', 'true', '1'])
@@ -237,11 +241,32 @@ def editar(request, pk):
                         quantidade=produto.estoque_atual, estoque_anterior=estoque_anterior,
                         estoque_posterior=produto.estoque_atual, motivo='Ajuste no cadastro', usuario=request.user)
                 _salvar_imagem(produto, request)
+            if not retrato.estado_igual(produto.criar_memento()):
+                historico.guardar(retrato)
             messages.success(request, 'Produto atualizado!')
             return redirect('produtos:lista')
         except Exception as e:
             messages.error(request, f'Erro: {e}')
-    return render(request, 'produtos/form.html', {'titulo': 'Editar Produto', 'produto': produto})
+    return render(request, 'produtos/form.html', {
+        'titulo': 'Editar Produto', 'produto': produto,
+        'edicoes_para_desfazer': historico.quantidade(produto.pk),
+    })
+
+
+@login_required
+@require_POST
+def desfazer_edicao(request, pk):
+    produto = get_object_or_404(Produto, pk=pk, empresa=request.empresa)
+    retrato = HistoricoEdicoes(request.session).desfazer(produto.pk)
+    if retrato is None:
+        messages.warning(request, 'Não há edição deste produto para desfazer.')
+    else:
+        produto.restaurar(retrato)
+        produto.save(update_fields=[*Produto.CAMPOS_MEMENTO, 'atualizado_em'])
+        messages.success(request, f'Última edição de "{produto.nome}" desfeita.')
+    if request.POST.get('voltar') == 'lista':
+        return redirect('produtos:lista')
+    return redirect('produtos:editar', pk=produto.pk)
 
 
 @login_required
